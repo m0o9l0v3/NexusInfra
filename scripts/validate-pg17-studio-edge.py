@@ -28,6 +28,7 @@ BASE_CADDYFILE = ROOT / "Caddyfile.pg17-api"
 STUDIO_CADDYFILE = ROOT / "Caddyfile.pg17-with-studio"
 STUDIO_SERVICES = {"studio-api", "studio-web"}
 KEYS_DIR = "/var/lib/nexus-studio/dataprotection-keys"
+MAP_SETTINGS_DIR = "/etc/nexus-studio/map-validation"
 IMAGE = edge.DIGEST + r"|sha256:[0-9a-f]{64}"  # registry digest, or a natively built local image ID
 STUDIO_CONTRACT = '''
 {$STUDIO_DOMAIN} {
@@ -42,6 +43,7 @@ API_ENV = {
     "ASPNETCORE_ENVIRONMENT": "Production",
     "ConnectionStrings__StudioDatabaseFile": "/run/secrets/studio_connection",
     "DataProtection__KeysDirectory": KEYS_DIR,
+    "MapValidation__ApprovedSettingsFile": MAP_SETTINGS_DIR + "/approved-settings.json",
 }
 HEALTH = {
     "studio-api": ["CMD", "/app/healthcheck"],
@@ -79,6 +81,10 @@ def validate_overlay(data):
           "studio images must be required env references")
     check(v(edge.environment_of(api).get("ReverseProxy__TrustedNetwork"), "PG17_STUDIO_SUBNET"),
           "TrustedNetwork must reference PG17_STUDIO_SUBNET")
+    check(api.get("volumes") == ["studio_dataprotection_keys:" + KEYS_DIR,
+                                 "${PG17_STUDIO_MAP_SETTINGS_DIR:?directory holding the approved approved-settings.json}:"
+                                 + MAP_SETTINGS_DIR + ":ro"],
+          "studio-api volumes must be the key volume and the read-only map settings directory from PG17_STUDIO_MAP_SETTINGS_DIR")
     check(set(caddy) == {"environment", "volumes", "networks"}, "overlay may only add env, the config mount and a network to caddy")
     check(set(edge.environment_of(caddy)) == {"STUDIO_DOMAIN"}
           and v(edge.environment_of(caddy)["STUDIO_DOMAIN"], "PG17_STUDIO_DOMAIN"), "caddy gets only STUDIO_DOMAIN")
@@ -193,8 +199,10 @@ def validate_merged(data, *, studio_caddyfile=STUDIO_CADDYFILE, base_caddyfile=B
     check(edge.networks_of(api) == {"backend", "studio"}, "studio-api networks must be backend and studio")
     check(edge.networks_of(services.get("studio-web", {})) == {"studio"}, "studio-web network must be studio only")
     check(edge.secrets_of(api) == {"studio_connection"}, "studio-api secret set differs")
-    check([(m[0], m[1], m[2]) for m in edge.mounts_of(api)] == [("studio_dataprotection_keys", KEYS_DIR, False)],
-          "studio-api mounts only its own DataProtection key volume")
+    api_mounts = [(m[0], m[1], m[2]) for m in edge.mounts_of(api)]
+    check(len(api_mounts) == 2 and api_mounts[0] == ("studio_dataprotection_keys", KEYS_DIR, False)
+          and Path(api_mounts[1][0]).is_absolute() and api_mounts[1][1:] == (MAP_SETTINGS_DIR, True),
+          "studio-api mounts only its DataProtection key volume and the read-only map settings directory")
     check(data.get("volumes", {}).get("studio_dataprotection_keys") == {"name": edge.PROJECT + "_studio_dataprotection_keys"},
           "DataProtection key volume must be project-scoped")
     secret = data.get("secrets", {}).get("studio_connection", {})
@@ -221,6 +229,8 @@ def validate_environment():
         errors.append("PG17_STUDIO_DOMAIN must be a DNS name distinct from the API and site domains")
     if not Path(os.environ.get("PG17_STUDIO_SECRET_DIR", "")).is_absolute():
         errors.append("PG17_STUDIO_SECRET_DIR must be absolute")
+    if not Path(os.environ.get("PG17_STUDIO_MAP_SETTINGS_DIR", "")).is_absolute():
+        errors.append("PG17_STUDIO_MAP_SETTINGS_DIR must be absolute")
     return errors
 
 

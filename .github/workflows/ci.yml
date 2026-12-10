@@ -69,7 +69,7 @@ jobs:
           docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml config --format json > "$RUNNER_TEMP/edge.json"
           python3 scripts/validate-pg17-edge.py --resolved "$RUNNER_TEMP/edge.json" --env
           # Studio overlay (#9): the merged config must keep the base edge and add only the Studio services.
-          export PG17_STUDIO_API_IMAGE="sha256:$review_digest" PG17_STUDIO_WEB_IMAGE="example/studio-web@sha256:$review_digest" PG17_STUDIO_DOMAIN=studio.example.invalid PG17_STUDIO_SUBNET=172.30.252.0/28 PG17_STUDIO_SECRET_DIR=/private/studio-secrets
+          export PG17_STUDIO_API_IMAGE="sha256:$review_digest" PG17_STUDIO_WEB_IMAGE="example/studio-web@sha256:$review_digest" PG17_STUDIO_DOMAIN=studio.example.invalid PG17_STUDIO_SUBNET=172.30.252.0/28 PG17_STUDIO_SECRET_DIR=/private/studio-secrets PG17_STUDIO_MAP_SETTINGS_DIR=/private/studio-map-validation
           docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml -f compose.pg17-studio.yaml config --quiet
           docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml -f compose.pg17-studio.yaml config --format json > "$RUNNER_TEMP/studio.json"
           python3 scripts/validate-pg17-studio-edge.py --resolved "$RUNNER_TEMP/studio.json" --env

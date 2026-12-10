@@ -280,7 +280,7 @@ Studio を止めても、配信中の bundle（`/api/v2/bundle`）は変わり�
 - `studio-api` は DB のために `backend` にも入るので、同じ network の public-api から `studio-api:8080` に届きます。そこからの要求は信頼範囲の外なので、転送ヘッダーは使われず、ログインも要ります。
 - `GET https://studio.nexus-app.jp/health` は studio-web の `ok` です（studio-api の `/health` は中継しない）。
 - **イメージの更新**: 新しい commit を使うときは、`apps/studio-api/Migrations` が本番と同じことを確かめ（違えば DB の移行の承認が先）、11/16 と同じ方法でビルドし、`/etc/nexus/pg17-studio.env` のイメージ ID を替えて `$DC up -d --no-deps studio-api studio-web`。Caddy は作り直しません。GHCR に置く仕組みは別の作業（NexusStudio の CI にはまだ無い）。
-- 地図を公開するには、`MapValidation__ApprovedSettingsFile`（承認済みの設定ファイル）を Studio に渡す追加の変更が要ります（NexusStudio `deploy/README.md`）。今回の compose には入れていません。
+- 地図を公開するには、承認済みの設定ファイルを Studio に渡します（`MapValidation__ApprovedSettingsFile`、13節）。
 
 ## 11. 隔離環境での確認（2026-11-16）
 
@@ -320,4 +320,51 @@ Studio を止めても、配信中の bundle（`/api/v2/bundle`）は変わり�
 - **6.2（オーナー、Chrome）**: 6項目すべて OK。証明書の警告は無く、ログインできた。`nexus_studio_session` は Secure・HttpOnly・SameSite=Strict。直接の URL も開け、公開履歴に Release 1 があり、ログアウトもできた。公開はしていない。
 - **確かめていないこと**: ログインしたあとの `studio_connections` の行（接続が `nexus_studio_app` だけであること）は、本番では確かめていない。隔離環境では確認済み（11節）。
 - **残っているもの**: 送付に使ったファイルの写し（VPS のホームと `/root` の作業ディレクトリ、Mac の `~/nexus-studio-hosting-20261116`）。秘密は含まない。VPS には再起動を求める通知が出ているが、再起動は別に判断する（Studio は `restart: unless-stopped` なので、再起動のあと自動で戻る）。
+
+## 13. 地図の公開判定の設定と、地図・Spot の取り込み
+
+NexusStudio は地図を公開する前に、オーナーが承認した設定ファイル（NexusStudio `deploy/map-validation/approved-settings.json`：キャンパスの範囲・ENU 原点・許容値・出発ノード）で公開判定をします。このファイルが無いと地図の公開判定は `map_missing_validation_context` で止まり、地図が無いので Spot も公開できません。ファイルは秘密ではありません。
+
+- compose：`studio-api` に `MapValidation__ApprovedSettingsFile=/etc/nexus-studio/map-validation/approved-settings.json` を渡し、`PG17_STUDIO_MAP_SETTINGS_DIR` のディレクトリを `/etc/nexus-studio/map-validation` に読み取り専用で載せます。validator は、この2つと、ディレクトリが絶対パスであることを検査します。
+- ファイルではなくディレクトリを載せるので、ファイルを置き換えても再起動は要りません。Studio は公開確認・公開のたびにファイルを読み、確認した後にファイルが変われば、公開時に再確認を求めます。
+- 地図の取り込み（`map import`）と Spot の取り込み（`reference import`）は、画面ではなく管理コマンドで行います。どちらも下書きを作るだけで、公開はしません（Spot は `isPublished: false` で取り込む）。公開は Studio の公開確認の画面で行います。
+
+### 13.1 設定ファイルの配置と studio-api の入れ替え（オーナー、VPS）
+
+```sh
+# Mac：レビュー済みの NexusStudio の commit から取り出す（作業ツリーではなく commit から）
+cd <nexus-studio のチェックアウト> && git fetch origin
+STUDIO_COMMIT=<マージ後の develop の commit>
+git show "$STUDIO_COMMIT":deploy/map-validation/approved-settings.json > <送付用ディレクトリ>/approved-settings.json
+shasum -a 256 <送付用ディレクトリ>/approved-settings.json      # 記録する
+# VPS（root）：配置（0644。コンテナの UID 1654 が読めること）
+install -d -m 0755 /etc/nexus/pg17-studio-map-validation
+install -m 0644 -o root -g root /home/<SSHユーザー>/approved-settings.json /etc/nexus/pg17-studio-map-validation/approved-settings.json
+sha256sum /etc/nexus/pg17-studio-map-validation/approved-settings.json   # Mac の値と一致
+grep -q '^PG17_STUDIO_MAP_SETTINGS_DIR=' /etc/nexus/pg17-studio.env || echo 'PG17_STUDIO_MAP_SETTINGS_DIR=/etc/nexus/pg17-studio-map-validation' >> /etc/nexus/pg17-studio.env
+```
+
+その後、10節の「イメージの更新」と同じ方法で新しい Studio のイメージに替えて、validator を通してから `studio-api` だけを作り直します。
+
+```sh
+set -a; . /etc/nexus/pg17-edge.env; . /etc/nexus/pg17-studio.env; set +a
+DC="docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml -f compose.pg17-studio.yaml"
+python3 scripts/validate-pg17-studio-edge.py --env
+$DC config --format json > /root/studio-merged.json && python3 scripts/validate-pg17-studio-edge.py --resolved /root/studio-merged.json --env
+$DC up -d --no-deps studio-api studio-web
+docker exec <studio-api の container> cat /etc/nexus-studio/map-validation/approved-settings.json | sha256sum   # 上と同じ値
+```
+
+### 13.2 地図と Spot の取り込み（オーナー、VPS）
+
+取り込むファイル（GeoJSON・根拠の JSON・Spot の JSON）を root 所有 0700 の作業ディレクトリに置き、SHA-256 を照合します。その後、読み取り専用で一時コンテナに載せて実行します。
+
+```sh
+W=/root/nexus-map-import-<日付>      # GeoJSON・根拠・Spot の JSON を置いた場所
+$DC run --rm --no-deps -v "$W:/import:ro" studio-api map import --file /import/<地図>.geojson --evidence /import/<根拠>.json
+$DC run --rm --no-deps -v "$W:/import:ro" studio-api reference import --file /import/<Spot>.json
+```
+
+- `map import` は、下書きの版の番号・SHA-256・`公開確認: /map-data/publish?revision=<版の ID>` を表示します。同じ内容を2回取り込むことはできません（直前の版と同じなら拒否）。
+- 切り戻し：取り込んだだけの下書きは、配信（`/api/v2/bundle`）を変えません。公開した後の扱いは `docs/first-bundle-publish.md` 6節（版は戻せない。訂正は新しい版で）。
 

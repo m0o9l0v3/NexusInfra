@@ -26,6 +26,7 @@ ENV = {
     "PG17_STUDIO_API_IMAGE": LOCAL_ID, "PG17_STUDIO_WEB_IMAGE": DIGEST,
     "PG17_STUDIO_DOMAIN": "studio.example.invalid", "PG17_STUDIO_SUBNET": "172.30.252.0/28",
     "PG17_STUDIO_SECRET_DIR": "/private/studio-secrets",
+    "PG17_STUDIO_MAP_SETTINGS_DIR": "/private/studio-map-validation",
 }
 count = 0
 
@@ -126,6 +127,12 @@ def main():
         (["services", "studio-api", "restart"], "no"),
         (["services", "studio-api", "healthcheck", "disable"], True),
         (["services", "studio-api", "volumes"], [{"type": "volume", "source": "caddy_data", "target": "/data"}]),
+        (["services", "studio-api", "volumes"], ["studio_dataprotection_keys:/var/lib/nexus-studio/dataprotection-keys"]),
+        (["services", "studio-api", "volumes", 1], "/private/studio-map-validation:/etc/nexus-studio/map-validation"),
+        (["services", "studio-api", "volumes", 1], "relative:/etc/nexus-studio/map-validation:ro"),
+        (["services", "studio-api", "volumes", 1], "/private/studio-map-validation:/etc/other:ro"),
+        (["services", "studio-api", "environment", "MapValidation__ApprovedSettingsFile"], "/etc/other/approved-settings.json"),
+        (["services", "studio-api", "environment", "MapValidation__ApprovedSettingsFile"], DELETE),
         (["services", "studio-api", "secrets"], [{"source": "public_connection"}]),
         (["services", "studio-web", "secrets"], [{"source": "studio_connection"}]),
         (["services", "studio-db"], {"image": DIGEST}),
@@ -170,6 +177,7 @@ def main():
         (["services", "caddy", "volumes"], ["./Caddyfile:/etc/caddy/Caddyfile:ro"]),
         (["services", "caddy", "networks"], ["studio", "backend"]),
         (["services", "studio-api", "image"], "nexus-studio-api:165d468"),
+        (["services", "studio-api", "volumes", 1], "/hardcoded:/etc/nexus-studio/map-validation:ro"),
         (["networks", "studio", "internal"], False),
         (["volumes", "nexus_postgres_data"], {}),
         (["include"], ["compose.yaml"]),
@@ -182,6 +190,7 @@ def main():
         ("PG17_STUDIO_SUBNET", "10.0.0.0/16"), ("PG17_STUDIO_SUBNET", "8.8.8.0/28"),
         ("PG17_STUDIO_DOMAIN", "api.example.invalid"), ("PG17_STUDIO_DOMAIN", "WWW.example.invalid"),
         ("PG17_STUDIO_DOMAIN", "1.2.3.4"), ("PG17_STUDIO_SECRET_DIR", "relative"),
+        ("PG17_STUDIO_MAP_SETTINGS_DIR", "relative"),
     ]:
         run(env={key: value})
     for invalid in ([], "invalid", {"services": None}):
