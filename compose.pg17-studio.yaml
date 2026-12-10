@@ -14,9 +14,14 @@ services:
       ConnectionStrings__StudioDatabaseFile: /run/secrets/studio_connection
       ReverseProxy__TrustedNetwork: ${PG17_STUDIO_SUBNET:?set the reviewed studio subnet}
       DataProtection__KeysDirectory: /var/lib/nexus-studio/dataprotection-keys
+      # Map publication gate (NexusStudio deploy/map-validation): the owner-approved file, copied from the
+      # reviewed NexusStudio commit. Read on every map preview/publish; not a secret. Directory mount so a
+      # replaced file is seen without a restart.
+      MapValidation__ApprovedSettingsFile: /etc/nexus-studio/map-validation/approved-settings.json
     secrets: [studio_connection]
     volumes:
       - studio_dataprotection_keys:/var/lib/nexus-studio/dataprotection-keys
+      - ${PG17_STUDIO_MAP_SETTINGS_DIR:?directory holding the approved approved-settings.json}:/etc/nexus-studio/map-validation:ro
     networks: [backend, studio]
     healthcheck:
       test: [CMD, /app/healthcheck]
