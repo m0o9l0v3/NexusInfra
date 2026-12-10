@@ -11,6 +11,8 @@
 - VPS では Caddy が1つ（compose project `nexus-edge-pg17`）だけ動いていて、`www.nexus-app.jp`（静的サイト）と `api.nexus-app.jp`（public-api）を返しています。DB は PG17.11 です。
 - DB には `studio`・`delivery` スキーマと、ロール `nexus_studio_migrator`・`nexus_studio_app` があります（移行 16件、#8 承認 C）。
 - 参加者 bundle の Release #1 が公開済みです。そのときの一時 Studio は削除済みで、イメージ（NexusStudio `165d468`、VPS でネイティブビルド）と管理者1人が残っています。
+
+> 追記（2026-12-11）：その後の本番の Studio は、2026-11-27 に NexusStudio `27d89d2`、2026-12-11 に `9dba6c3` へ入れ替えました（14節）。この節と 5〜7節のイメージ（`165d468`）は、2026-11-16 の常設時の値です。
 - `studio.nexus-app.jp` の A レコードは既にあり、www と同じホストを指しています（2026-11-16 に Mac から確認。値は記録しない）。
 
 この手順で変わること:
@@ -367,4 +369,27 @@ $DC run --rm --no-deps -v "$W:/import:ro" studio-api reference import --file /im
 
 - `map import` は、下書きの版の番号・SHA-256・`公開確認: /map-data/publish?revision=<版の ID>` を表示します。同じ内容を2回取り込むことはできません（直前の版と同じなら拒否）。
 - 切り戻し：取り込んだだけの下書きは、配信（`/api/v2/bundle`）を変えません。公開した後の扱いは `docs/first-bundle-publish.md` 6節（版は戻せない。訂正は新しい版で）。
+
+## 14. 本番の記録（2026-12-11、正式構内地図の初回公開）
+
+NexusMobile #26・#32、U-2。13節の手順で、正式構内地図 v2.0.0 と Spot 15件を公開しました。本番の操作はオーナーが行い、Claude はコマンドを示して結果を確かめました（Claude は本番に接続していません）。実値（IP・パス・container 名・メールアドレス）は書きません。
+
+| 段階 | 結果 |
+|---|---|
+| 送付 | 9ファイルの SHA-256 が一致。NexusStudio `9dba6c3` の tar、承認済み設定（`c19bfe31…e80b`）、地図（`f3e9de0d…b147`）、根拠（`06b8e00c…da2d`）、Spot（`4718e304…b8f9`）、NexusInfra `0315c8f` の compose・validator、バックアップ用のスクリプトと SQL |
+| 事前確認 | 移行16件（最後 `20261112071332_RemoveCampusGroundEntityKind`）、bundle 版2、地図0・Spot 0。4サービス healthy |
+| バックアップ | `backup-pg17-source.sh`。ロールは6つで、パスワード行は0。暗号化して Mac にコピー（`dd9f8cd5…3882`）。本番と同じ digest の PG17.11 に `cluster.sql` で復元し、エラーは `role "nexus" already exists` の1件だけ。指紋61行の diff は空 |
+| イメージ | VPS でネイティブビルド。api `sha256:d2d93b97…6ff4`、web `sha256:2f6ee0db…c3b9`（amd64、revision `9dba6c36…`）。移行は `70994f0` と同じ |
+| 設定と入れ替え | `/etc/nexus/pg17-studio-map-validation/approved-settings.json`（0644）、`PG17_STUDIO_MAP_SETTINGS_DIR`、compose・validator を `0315c8f` に替えた。validator 合格。studio-api・studio-web を作り直した（public-api・caddy は作り直していない）。コンテナの中の設定ファイルの SHA-256 が一致 |
+| 取り込み | `reference import`：Spot 追加15件（`isPublished: false`）。`map import`：v1 を下書きで取り込み（根拠あり） |
+| 公開 | Mac から Studio の API で、地図と Spot 15件を1つの Release で公開（Release 3）。公開確認の阻止は0件、警告は `bundle_grew` 1件と `spot_description_pending_supply` 10件 |
+| 確認 | `/api/v2/bundle` が版3（61,718 バイト。gzip では 6,610 バイト）。SHA-256・長さのヘッダーが本体と一致。地図115要素・Spot 15件・U-2 の説明文が一致。開催回2件は残っている |
+
+起きたことと教訓:
+
+- **貼り付けた複数行のコマンドで、一部の行が実行されなかった。**compose・validator の置き換え（`install`）とイメージ ID の書き換え（`sed`）が実行されず、最初の入れ替えでは古いイメージ（`27d89d2`）のまま、地図の設定も渡っていなかった。古い validator が古い compose を検査して合格したため、検査では気づけなかった。地図の取り込みが `floorsWithoutTransform` を読めずに失敗したことで分かった。
+  - 確認では「動いているイメージ ID が環境変数のファイルと同じ」ではなく、**動いているコンテナの revision のラベル**を見る。ファイルの置き換えは、直後に SHA-256 で確かめる。
+  - 貼り付けの先頭に制御文字（`^[[200~`、bracketed paste）が入ることがある。1行目の失敗に気をつける。
+- 本番の Studio は、手順書にある `165d468` ではなく `27d89d2`（2026-11-27）で動いていた（0節に追記）。
+- VPS の作業ディレクトリ（バックアップ・送付ファイル・切り戻し用の控え `before/`）と、切り戻し先のイメージ `27d89d2` は残している（オーナーの判断）。
 
