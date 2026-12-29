@@ -36,6 +36,23 @@ others() { docker ps --no-trunc --format '{{.ID}} {{.Image}}' | grep -v "^$(api)
 bundle_status() { # コンテナの中から DB を読む要求を送る。状態コードと版だけを返す
   docker exec "$(api)" curl -s -o /dev/null -w '%{http_code} %header{nexus-bundle-version}' http://127.0.0.1:8080/api/v2/bundle
 }
+# Studio の env に無い必須項目を補う。公開 API の入れ替えでは使われない値だが、compose の展開に要る。
+# 地図の設定ディレクトリだけは、動いている studio-api の実際のマウント元を使う（env ファイルは書き換えない）。
+fill_studio_env() {
+  local name missing="" id
+  if [ -z "${PG17_STUDIO_MAP_SETTINGS_DIR:-}" ]; then
+    id=$(docker ps -q --filter label=com.docker.compose.project=nexus-edge-pg17 --filter label=com.docker.compose.service=studio-api)
+    [ -n "$id" ] || die "studio-api のコンテナが見つからない"
+    PG17_STUDIO_MAP_SETTINGS_DIR=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/nexus-studio/map-validation"}}{{.Source}}{{end}}{{end}}' "$id")
+    export PG17_STUDIO_MAP_SETTINGS_DIR
+    [ -n "$PG17_STUDIO_MAP_SETTINGS_DIR" ] || die "動いている studio-api に地図の設定がマウントされていない"
+    say "注意: Studio の env に PG17_STUDIO_MAP_SETTINGS_DIR が無い（行頭の定義 $(grep -c '^PG17_STUDIO_MAP_SETTINGS_DIR=' "$ENV_STUDIO" || true) 件、文字列 $(grep -c 'PG17_STUDIO_MAP_SETTINGS_DIR' "$ENV_STUDIO" || true) 件）。動いている studio-api のマウント元 $PG17_STUDIO_MAP_SETTINGS_DIR を使う"
+  fi
+  for name in $(grep -oh 'PG17_[A-Z_]*:?' compose.pg17-edge.yaml compose.pg17-studio.yaml | tr -d ':?' | sort -u); do
+    [ -n "${!name:-}" ] || missing="$missing $name"
+  done
+  [ -z "$missing" ] || die "env に無い項目がある:$missing"
+}
 validate() {
   dc config --format json > "$STATE/$1.json"
   python3 scripts/validate-pg17-studio-edge.py --resolved "$STATE/$1.json" --env >> "$LOG" 2>&1 &&
@@ -128,6 +145,7 @@ cd "$DIR"
 CHANGED=0
 BEFORE=
 load
+fill_studio_env
 case $1 in
   check) check ;;
   apply) apply ;;
