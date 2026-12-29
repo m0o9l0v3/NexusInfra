@@ -244,6 +244,8 @@ python3 scripts/validate-pg17-edge.py --resolved "$resolved" --env
 rm "$resolved"
 ```
 
+   > **Studioの常設後（2026-11-16〜）は、下の`compose.pg17-edge.yaml`だけの`up`を使わない。** Caddyが Studio なしの設定で作り直され、`studio.nexus-app.jp`が止まる。公開APIだけを替えるときは`compose.pg17-studio.yaml`も重ね、`up -d --no-deps --wait public-api`とする（例: [.NET 10への入れ替え](operations/2026-12-29-dotnet10-deploy.md)）。
+
 3. 人間がGHCR読み取り認証・platform・image digestを確認してから、新projectだけを取得・起動する。
 
 ```sh
@@ -277,6 +279,8 @@ docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml up -d --wait
 ```sh
 docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml stop
 ```
+
+> **Studioの常設後（2026-11-16〜）は、下の`compose.pg17-edge.yaml`だけの`up`を使わない。** Caddyが Studio なしの設定で作り直され、`studio.nexus-app.jp`が止まる。公開APIだけを替えるときは`compose.pg17-studio.yaml`も重ね、`up -d --no-deps --wait public-api`とする（例: [.NET 10への入れ替え](operations/2026-12-29-dotnet10-deploy.md)）。
 
 更新の失敗では私有envのイメージ参照をレビュー済みの前digestに戻し、§10の検査後に同じprojectで`docker compose -p nexus-edge-pg17 -f compose.pg17-edge.yaml up -d --wait`を行う。DB migrationはこのprojectにない。別承認でDBを変えた場合の復元は[baselineのrollback境界](pg17-baseline.md)で判断する。
 
