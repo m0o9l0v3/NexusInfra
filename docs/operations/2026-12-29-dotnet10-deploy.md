@@ -25,6 +25,18 @@ DB の移行・権限・データ・Caddy・Studio は変えない。替える�
 - Studio で公開の操作をしていない時間に行う。オープンキャンパスの当日と前日は避ける
 - 応答の違いは、エラー（400・404）の本文に `traceId` が増えることだけ。`/api/v2/bundle` の応答は変わらない
 
+### スクリプトで行う場合
+
+[`scripts/deploy-dotnet10.sh`](../../scripts/deploy-dotnet10.sh) は、3節の VPS 側の確認から 5節の VPS 側の判定までを続けて行い、期待値と違えば変更せずに止め、入れ替えた後に不合格なら 6節のとおり前のイメージへ戻す。VPS で実行する（root のパスワードはオーナーが入力する）。
+
+```sh
+sudo -H bash deploy-dotnet10.sh check      # 確認だけ
+sudo -H bash deploy-dotnet10.sh apply      # 確認・適用・判定（不合格なら自動で戻す）
+sudo -H bash deploy-dotnet10.sh rollback   # 後から戻す
+```
+
+作業の記録と、入れ替え前のコンテナの一覧は `/root/nexus-dotnet10/` に残る。env や接続情報の中身は表示・記録しない。
+
 ## 3. 事前確認（読み取りだけ）
 
 Mac（NexusInfra のチェックアウトで）。bundle の版をメモする（2026-12-29 は 6）。
