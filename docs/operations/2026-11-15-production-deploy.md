@@ -33,6 +33,7 @@
 ### 使ったコミット
 
 - 公開APIイメージは、発行ラン（NexusMobile Actions run 43669099689）が**`f42d9da`**をビルドした結果である。`f42d9da`にはCORS修正（NexusMobile #175）と監査ログ修正（#198）を含む`c391095`が含まれる。作業メモには「`c391095`からビルド」とあったが、正しくは「`f42d9da`（`c391095`を含む）」。
+  - **訂正（2026-12-29）**: 上の行は誤りで、作業メモの`c391095`が正しい。発行ランのreceipt（`public-api.json`）は`source_commit`が`c391095`、`workflow_commit`が`f42d9da`で、`f42d9da`はworkflowを動かしたcommit。イメージのrevisionラベルも`c391095`になる。両者の間で公開APIのソースに差は無い。
 - 静的サイトも同じ`f42d9da`。
 - 構成（Compose・Caddy）はNexusInfra PR #26、構成テスト95件とCI run 43663924349が成功。
 
