@@ -10,7 +10,7 @@ DB の移行・権限・データ・Caddy・Studio は変えない。替える�
 
 | | 今（戻し先） | 新しい |
 |---|---|---|
-| digest | `sha256:1e1879ba46045ad450b68544af95f8bcc4138c0d30262c35856a5d8e6199f4db` | **発行待ち** |
+| digest | `sha256:1e1879ba46045ad450b68544af95f8bcc4138c0d30262c35856a5d8e6199f4db` | `sha256:c8782b255ad9b02da183b462ed577805a2a517a1643ed7a24bd564781b4b446a` |
 | NexusMobile の commit（revision ラベル） | `c391095550945adae191756732020137d795db0f` | `09b8ec06f4ebcffadb53cece4150d0ef74906fef` |
 | ランタイム | .NET 8 | .NET 10 |
 | 発行 | [run 43669099689](https://github.com/m0o9l0v3/NexusMobile/actions/runs/43669099689) | [run 52481159199](https://github.com/m0o9l0v3/NexusMobile/actions/runs/52481159199) |
@@ -62,7 +62,7 @@ docker ps --no-trunc --format '{{.ID}} {{.Names}} {{.Image}}' > /root/before-dot
 **4.1 取得と照合**（動いているものは変わらない）
 
 ```sh
-NEW=ghcr.io/m0o9l0v3/nexus-public-api-pg17-private@<1節の新しい digest>
+NEW=ghcr.io/m0o9l0v3/nexus-public-api-pg17-private@sha256:c8782b255ad9b02da183b462ed577805a2a517a1643ed7a24bd564781b4b446a
 docker pull "$NEW"
 docker image inspect -f '{{.Os}}/{{.Architecture}} {{.Config.User}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$NEW"
 ```
