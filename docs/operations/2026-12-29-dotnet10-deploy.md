@@ -1,6 +1,6 @@
 # 公開 API を .NET 10 のイメージへ替える手順（NexusMobile #285）
 
-状態: **本番未適用。** 適用は、オーナーの承認を受けてからオーナーが VPS で行う。この文書や PR をマージしても、本番には何も反映されない（VPS のイメージは、私有 env の `PG17_EDGE_PUBLIC_API_IMAGE` を手で書き換えて作り直したときにだけ変わる）。
+状態: **2026-12-29 に本番へ適用済み**（記録は 7節）。iOS 実機での確認は未実施。この文書や PR のマージでは本番は変わらない（VPS のイメージは、私有 env の `PG17_EDGE_PUBLIC_API_IMAGE` を書き換えて作り直したときにだけ変わる）。
 
 DB の移行・権限・データ・Caddy・Studio は変えない。替えるのは `public-api` のコンテナ1つだけ。判断の正本は NexusMobile [`docs/deploy-rollback.md`](https://github.com/m0o9l0v3/NexusMobile/blob/develop/docs/deploy-rollback.md) 4.1節（イメージだけの変更）・5節 L-1・6節。
 
@@ -157,4 +157,23 @@ docker inspect -f '{{.Config.Image}} {{index .Config.Labels "org.opencontainers.
 
 ## 7. 本番の記録
 
-（適用後に書く。日時、digest、5節の結果、止まった時間、戻したかどうか。IP・パスワード・メールアドレスは書かない）
+2026-12-29 18:15〜18:42（JST）の間に、オーナーが VPS で `scripts/deploy-dotnet10.sh apply`（`9458c51`）を実行した。外からの確認は Claude が 18:42 に行った。
+
+| 確認 | 結果 |
+|---|---|
+| 事前確認 | compose 2ファイルの SHA-256 が一致、4サービス healthy、revision `c391095`、bundle 版6 |
+| 取得したイメージ | `sha256:c8782b25…446a`、`linux/amd64`、UID 1654、revision `09b8ec0` |
+| 設定の差 | 公開 API のイメージだけ |
+| 入れ替え | healthy まで33秒。API が実際に止まっていた時間は測っていない |
+| VPS の判定 | .NET 10 で動作、約60秒後も healthy、再起動0回、ログのエラー0行、ほかのコンテナは同じ ID |
+| `first-bundle-http-checks.sh` | `RESULT: 0 failure(s)`。bundle は版6のままで、SHA-256・ETag も適用前と同じ |
+| `studio-edge-http-checks.sh` | `RESULT: 0 failure(s)` |
+| `/api/nearby` の 400 | `traceId` あり（適用前は無し） |
+| iOS 実機 | 未実施 |
+
+戻していない。
+
+**起きたこと**: 1回目の実行は、事前確認で何も変えずに止まった。`/etc/nexus/pg17-studio.env` に `PG17_STUDIO_MAP_SETTINGS_DIR` が無く、compose を展開できなかったため。動いている studio-api には `/etc/nexus/pg17-studio-map-validation` が正しくマウントされていて、[2026-12-11 の記録](../studio-hosting.md)（14節）では設定済みとなっている。無くなった、または書かれなかった理由は分かっていない。スクリプトは実際のマウント元を使うように直し、env は書き換えていない。
+
+- [ ] `/etc/nexus/pg17-studio.env` に `PG17_STUDIO_MAP_SETTINGS_DIR=/etc/nexus/pg17-studio-map-validation` を足す。足すまでは、3節と 6節の手作業の手順と、通常の Studio の更新が同じ理由で止まる（スクリプトの `rollback` は使える）
+- [ ] iOS 実機で bundle を取得できることを確認する
